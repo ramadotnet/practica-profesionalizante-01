@@ -1,0 +1,67 @@
+@startuml CU-05-RecuperarContrasena-SD
+title CU-05 Recuperar la contraseña - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as X
+participant "emailController" as EC
+participant "usuarioController" as C
+participant "usuarioService" as US
+participant "resendService" as RS
+database "PostgreSQL" as BD
+participant "Resend" as RE
+
+== Solicitud del código ==
+
+X -> EC ++ : solicitarCodigo(email)
+create participant "usuario:Usuario" as U
+EC -> U : <<create>>
+EC -> US ++ : buscarUsuarioPorEmail(usuario)
+US -> BD ++ : buscarUsuarioPorEmail(usuario)
+BD --> US -- : <<usuarioEncontrado : Usuario o null>>
+US --> EC -- : <<usuarioEncontrado : Usuario o null>>
+
+opt la cuenta existe
+  note right of EC
+    generarCodigo(usuario)
+    Código de 6 dígitos: HMAC del email y del
+    intervalo de 5 minutos vigente
+  end note
+  create participant "correo:Correo" as CO
+  EC -> CO : <<create>>(to, subject, html, text)
+  EC -> RS ++ : enviarCorreoIndividual(correo)
+  RS -> RE ++ : emails.send
+  RE --> RS -- : <<ok o error>>
+  RS --> EC -- : <<resultado>>
+end
+EC --> X -- : <<200>>
+
+== Cambio de la contraseña ==
+
+X -> C ++ : codigoRecuperarPsw(email, codigo, psw)
+create participant "usuario:Usuario" as U2
+C -> U2 : <<create>>
+note right of C : verifyResetCode(usuario, codigo)
+
+alt el código no coincide
+  C --> X : <<400 "El código es incorrecto o ya expiró">>
+else código válido
+  C -> US ++ : buscarUsuarioPorEmail(usuario)
+  US -> BD ++ : buscarUsuarioPorEmail(usuario)
+  BD --> US -- : <<usuarioEncontrado : Usuario o null>>
+  US --> C -- : <<usuarioEncontrado : Usuario o null>>
+  alt la cuenta no existe
+    C --> X : <<400 "El código es incorrecto o ya expiró">>
+  else la cuenta existe
+    note right of C : hashPsw(usuario.psw)
+    C -> US ++ : cambiarPswUsuario(usuario)
+    US -> BD : actualizarPsw(usuario)
+    US --> C -- : <<true>>
+    C --> X -- : <<200>>
+  end
+end
+
+@enduml

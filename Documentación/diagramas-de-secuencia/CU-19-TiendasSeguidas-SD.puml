@@ -1,0 +1,23 @@
+@startuml CU-19-TiendasSeguidas-SD
+title CU-19 Consultar las tiendas seguidas - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "TiendasController" as C
+participant "clientesService" as CLS
+database "PostgreSQL" as BD
+
+X -> C ++ : obtenerTiendasSeguidas()
+create participant "usuario:Usuario" as U
+C -> U : <<create>>(idPersona = req.user.idPersona)
+C -> CLS ++ : obtenerTiendasSeguidasService(usuario)
+CLS -> BD ++ : buscarTiendasSeguidas(usuario)
+BD --> CLS -- : <<tiendas : Tiendas[]>>
+CLS --> C -- : <<tiendas : Tiendas[]>>
+C --> X -- : <<200 tiendas>>
+
+@enduml

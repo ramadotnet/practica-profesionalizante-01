@@ -1,0 +1,69 @@
+@startuml CU-04-RegistroGoogle-SD
+title CU-04 Registrarse con Google - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as X
+participant "verificarTokenGoogle" as VG
+participant "usuarioController" as C
+participant "googleMapsService" as GM
+participant "usuarioService" as US
+participant "ubicacionesService" as UBS
+participant "interesesService" as IS
+participant "kafkaService" as K
+database "PostgreSQL" as BD
+participant "Google" as GO
+participant "Google Maps" as G
+
+X -> VG ++ : verificarTokenGoogle(idToken, telefono, direccionPostal, categoriasInteres)
+VG -> GO ++ : verifyIdToken(idToken)
+GO --> VG -- : <<payload o error>>
+alt token inválido o vencido
+  VG --> X : <<401 "Token de Google inválido o expirado">>
+else token válido
+end
+
+VG -> C ++ : registrarseGoogle(datosGoogle)
+deactivate VG
+create participant "GUsuario:Usuario" as U
+C -> U : <<create>>
+create participant "ubicacion:Ubicaciones" as UB
+C -> UB : <<create>>
+create participant "categorias:Categoria[]" as CAT
+C -> CAT : <<create>>
+C -> GM ++ : validarDireccion(ubicacion)
+GM -> G ++ : geocode(direccion, ciudad, provincia, pais)
+G --> GM -- : <<resultado>>
+GM --> C -- : <<esValida, datosUbicacion>>
+
+alt la dirección no es válida
+  C --> X : <<400 "La dirección ingresada no es válida">>
+else dirección válida
+  C -> UB : placeid, codigo = datosUbicacion
+  C -> US ++ : registrarseManualService(GUsuario, ubicacion, categorias)
+  US -> BD ++ : buscarUsuarioPorEmail(GUsuario)
+  BD --> US -- : <<usuarioEncontrado : Usuario o null>>
+  alt el email ya existe
+    US --> C : <<Error "El email ya está registrado">>
+    C --> X : <<500>>
+  else email disponible
+    US -> UBS ++ : guardarUbicacionService(ubicacion)
+    UBS -> BD ++ : insertarUbicacion(ubicacion)
+    BD --> UBS -- : <<idUbicacion : number>>
+    UBS --> US -- : <<idUbicacion : number>>
+    US -> BD ++ : insertarPersona(GUsuario)
+    BD --> US -- : <<nuevaPersona : Usuario>>
+    US -> IS ++ : guardarInteresesService(GUsuario, categorias)
+    IS -> BD : reemplazarIntereses(usuario, categorias)
+    IS -> K : publicarEvento("sync_postgres_feed", evento)
+    IS --> US -- : <<true>>
+    US --> C -- : <<nuevaPersona : Usuario>>
+    note right of C : generarToken(payload, rol = USUARIO)
+    C --> X -- : <<201 token>>
+  end
+end
+
+@enduml

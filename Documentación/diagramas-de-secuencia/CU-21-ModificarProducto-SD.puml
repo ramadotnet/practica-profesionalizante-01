@@ -1,0 +1,64 @@
+@startuml CU-21-ModificarProducto-SD
+title CU-21 Modificar un producto - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "productosController" as C
+participant "productosService" as PS
+participant "categoriasService" as CS
+participant "awsS3Service" as S3S
+database "PostgreSQL" as BD
+participant "AWS S3" as S3
+
+X -> C ++ : modificarProducto(idProducto)
+create participant "producto:ProductosFisicos" as P
+C -> P : <<create>>
+create participant "atributo:AtributoCategoria" as AT
+C -> AT : <<create>>
+create participant "especificacion:EspecificacionProducto" as ESP
+C -> ESP : <<create>>
+C -> PS ++ : buscarProductoPorId(producto)
+PS -> BD ++ : buscarProductoPorId(producto)
+BD --> PS -- : <<productoActual : Productos o null>>
+PS --> C -- : <<productoActual : Productos o null>>
+
+alt no existe, es de otra tienda o de otro tipo
+  C --> X : <<404 "Producto no encontrado">>
+else producto propio y del mismo tipo
+  opt es DIGITAL y se envió un nuevo archivo
+    C -> PS ++ : obtenerArchivoProductoService(producto)
+    PS -> BD ++ : buscarArchivoProducto(idProducto)
+    BD --> PS -- : <<archivoActual : ArchivoDigital>>
+    PS --> C -- : <<archivoActual : ArchivoDigital>>
+    create participant "archivo:ArchivoDigital" as A
+    C -> A : <<create>>(key = archivoActual.key, type = "ARCHIVO")
+    C -> PS ++ : subirArchivoDigitalS3(archivo)
+    PS -> S3S ++ : subirArchivo(archivo)
+    S3S -> S3 ++ : PutObject(key, contenido)
+    S3 --> S3S -- : <<ok>>
+    S3S --> PS -- : <<true>>
+    PS --> C -- : <<true>>
+  end
+
+  C -> PS ++ : modificarProductoService(producto, atributo, especificacion)
+  PS -> BD : actualizarProducto(producto)
+  alt tipoProd = FISICO
+    PS -> BD : actualizarProductoFisico(producto)
+  else tipoProd = DIGITAL
+    PS -> BD : actualizarProductoDigital(producto)
+  end
+  opt se informó una característica
+    PS -> CS ++ : guardarCategoriaService(atributo, especificacion)
+    CS -> BD : guardarAtributoCategoria(atributo)
+    CS -> BD : guardarEspecificacion(especificacion)
+    CS --> PS -- : <<especificacion : EspecificacionProducto>>
+  end
+  PS --> C -- : <<true>>
+  C --> X -- : <<200>>
+end
+
+@enduml

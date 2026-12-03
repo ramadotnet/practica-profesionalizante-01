@@ -1,0 +1,51 @@
+@startuml CU-44-RegistrarInteraccion-SD
+title CU-44 Registrar una interacción - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "trackingController" as C
+participant "kafkaService" as K
+queue "Kafka" as KF
+participant "feedConsumer" as FC
+participant "MCPservice" as MCP
+participant "Servicio de Feed" as SF
+database "SQLite" as SQ
+
+X -> C ++ : registrarDetalle(idProducto)
+create participant "evento:InteraccionEvento" as EV
+C -> EV : <<create>>
+C -> K ++ : publicarEvento("interacciones_feed",\nid_persona, id_producto, tipo_evento)
+K -> KF : send
+K --> C -- : <<ok>>
+C --> X -- : <<202>>
+
+== Procesamiento (asincrónico) ==
+
+KF -> FC ++ : mensaje "interacciones_feed"
+note right of FC : manejarInteraccion(datos)
+create participant "evento:InteraccionEvento" as EV2
+FC -> EV2 : <<create>>(idPersona, idProducto, tipoEvento)
+FC -> MCP ++ : registrarInteraccionFeed(evento)
+MCP -> SF ++ : callTool("registrar_interaccion",\nid_persona, id_producto, tipo_evento)
+
+alt no es una compra y ya se registró en las últimas 24 horas
+  SF -> SQ : buscarInteraccionReciente(idPersona, idProducto, tipoEvento)
+  SF --> MCP : <<"Interacción repetida: no suma puntos">>
+else interacción nueva
+  SF -> SQ : buscarProductoIndex(idProducto)
+  SF -> SQ : insertarInteraccion(idPersona, idProducto, tipoEvento, puntos)
+  SF -> SQ : sumar_puntaje_categoria(idPersona, idCat, puntos)
+  SF -> SQ : sumar_puntaje_tienda(idPersona, idTienda, puntos)
+  opt los puntos del producto son mayores que 0
+    SF -> SQ : sumar_puntaje_producto(idPersona, idProducto, puntos)
+  end
+  SF --> MCP -- : <<"Interacción registrada">>
+end
+MCP --> FC -- : <<resultado>>
+deactivate FC
+
+@enduml

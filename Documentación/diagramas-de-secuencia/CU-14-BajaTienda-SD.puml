@@ -1,0 +1,34 @@
+@startuml CU-14-BajaTienda-SD
+title CU-14 Dar de baja la tienda - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "TiendasController" as C
+participant "tiendasService" as TS
+participant "productosService" as PS
+participant "kafkaService" as K
+database "PostgreSQL" as BD
+
+X -> C ++ : eliminarTienda()
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>(idTienda = req.user.id_tienda, activo = false)
+C -> TS ++ : cambiarActivoTiendaService(tienda)
+TS -> BD : actualizarActivoTienda(tienda)
+TS -> PS ++ : sincronizarProductosTiendaFeed(tienda)
+PS -> BD ++ : buscarProductosPorTienda(tienda)
+BD --> PS -- : <<productos : Productos[]>>
+loop para cada producto de la tienda
+  create participant "evento:SyncProductoEvento" as EV
+  PS -> EV : <<create>>(activo = false)
+  PS -> K : publicarEvento("sync_postgres_feed", evento)
+end
+PS --> TS -- : <<fin>>
+TS --> C -- : <<true>>
+note right of C : generarToken(payload, rol = USUARIO)
+C --> X -- : <<200 token>>
+
+@enduml

@@ -1,0 +1,79 @@
+@startuml CU-20-PublicarProducto-SD
+title CU-20 Publicar un producto - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as E
+participant "productosController" as C
+participant "productosService" as PS
+participant "awsS3Service" as S3S
+participant "categoriasService" as CS
+participant "kafkaService" as K
+database "PostgreSQL" as BD
+participant "AWS S3" as S3
+
+E -> C ++ : crearProducto(datos + imagenProd)
+create participant "producto:ProductosFisicos" as P
+C -> P : <<create>>
+create participant "atributo:AtributoCategoria" as AT
+C -> AT : <<create>>
+create participant "especificacion:EspecificacionProducto" as ES
+C -> ES : <<create>>
+
+alt no hay imagen, no es una imagen o falta el archivo digital
+  C --> E : <<400>>
+else archivos presentes
+  create participant "fotoProducto:ArchivoDigital" as F
+  C -> F : <<create>>(type = "IMAGEN PRODUCTO")
+  C -> PS ++ : subirArchivoDigitalS3(fotoProducto)
+  PS -> S3S ++ : subirArchivo(fotoProducto)
+  S3S -> S3 ++ : PutObject(key, contenido)
+  S3 --> S3S -- : <<ok>>
+  S3S --> PS -- : <<true>>
+  PS --> C -- : <<true>>
+  C -> S3S ++ : generarURLPublica(fotoProducto)
+  S3S --> C -- : <<url : string>>
+  C -> P : imagenProd = url, idTienda = req.user.id_tienda
+
+  opt el producto es DIGITAL
+    note right of C
+      Se crea archivo:ArchivoDigital (type = "ARCHIVO"),
+      se sube con subirArchivoDigitalS3(archivo)
+      y se asigna producto.archivoProd = archivo.key
+    end note
+  end
+
+  C -> PS ++ : crearProductoService(producto, atributo, especificacion)
+  PS -> BD ++ : insertarProducto(producto)
+  BD --> PS -- : <<idProducto : number>>
+
+  alt tipoProd = FISICO
+    PS -> BD : insertarProductoFisico(idProducto, stock)
+  else tipoProd = DIGITAL
+    PS -> BD : insertarProductoDigital(idProducto, archivoProd, usaLicencia)
+  end
+
+  opt se informó una característica
+    PS -> CS ++ : guardarCategoriaService(atributo, especificacion)
+    CS -> BD ++ : buscarAtributoCategoria(idCat, nombreAtributo)
+    BD --> CS -- : <<idAtributo : number o null>>
+    opt la característica no existe en la categoría
+      CS -> BD : insertarAtributoCategoria(atributo)
+    end
+    CS -> BD ++ : insertarEspecificacion(especificacion)
+    BD --> CS -- : <<especificacion : EspecificacionProducto>>
+    CS --> PS -- : <<especificacion : EspecificacionProducto>>
+  end
+
+  create participant "evento:SyncProductoEvento" as EV
+  PS -> EV : <<create>>
+  PS -> K : publicarEvento("sync_postgres_feed", evento)
+
+  PS --> C -- : <<idProducto : number>>
+  C --> E -- : <<201 idProducto, imagenProd>>
+end
+
+@enduml

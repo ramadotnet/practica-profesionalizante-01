@@ -1,0 +1,39 @@
+@startuml CU-38-DescargarProductoDigital-SD
+title CU-38 Descargar un producto digital - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "productosController" as C
+participant "productosService" as PS
+participant "awsS3Service" as S3S
+database "PostgreSQL" as BD
+participant "AWS S3" as S3
+
+X -> C ++ : descargarProducto(idVenta, idProducto)
+create participant "detalle:DetalleVenta" as D
+C -> D : <<create>>
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+C -> PS ++ : obtenerURLService(detalle, usuario)
+PS -> BD ++ : buscarArchivoComprado(detalle, usuario)
+BD --> PS -- : <<archivoProd, estadoVenta o null>>
+
+alt null (no es una compra del usuario) o la venta no está CERRADA
+  PS --> C : <<false>>
+  C --> X : <<403 "No tenés acceso a este archivo\no la compra todavía no está pagada">>
+else compra propia y cerrada
+  create participant "archivo:ArchivoDigital" as A
+  PS -> A : <<create>>(key = archivo_prod)
+  PS -> S3S ++ : generarUrlDescarga(archivo)
+  S3S -> S3 ++ : getSignedUrl(GetObject, expiresIn = 3600)
+  S3 --> S3S -- : <<url firmada>>
+  S3S --> PS -- : <<url : string>>
+  PS --> C -- : <<url : string>>
+  C --> X -- : <<200 downloadUrl>>
+end
+
+@enduml

@@ -1,0 +1,50 @@
+@startuml CU-41-Estadisticas-SD
+title CU-41 Consultar las estadísticas de la tienda - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "estadisticasController" as C
+participant "estadisticasService" as STS
+database "PostgreSQL" as BD
+
+X -> C ++ : obtenerEstadisticas(idTienda, desde, hasta)
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>
+create participant "filtros:Filtros" as F
+C -> F : <<create>>
+
+alt tienda.idTienda distinto de req.user.id_tienda
+  C --> X : <<403 "No tenés acceso a las estadísticas de esta tienda">>
+else tienda propia
+  C -> STS ++ : obtenerEstadisticasService(tienda, filtros)
+  note right of STS : Sin período: desde = hoy - 30 días, hasta = hoy
+
+  par
+    STS -> BD : obtenerResumen(tienda, desde, hasta)
+  else
+    STS -> BD : obtenerIngresosPorDia(tienda, desde, hasta)
+  else
+    STS -> BD : obtenerVentasPorDia(tienda, desde, hasta)
+  else
+    STS -> BD : obtenerVentasPorCategoria(tienda, desde, hasta)
+  else
+    STS -> BD : obtenerProductosMasVendidos(tienda, desde, hasta)
+  else
+    STS -> BD : obtenerOrdenesRecientes(tienda)
+  end
+
+  STS --> C -- : <<resumen, ingresosPorDia, ventasPorDia,\nventasPorCategoria, productosMasVendidos, ordenesRecientes>>
+  C --> X -- : <<200 estadisticas>>
+end
+
+note over X, BD
+  GET /tiendas/:idTienda/estadisticas/csv sigue el mismo recorrido por
+  descargarEstadisticasCsv y generarCsvEstadisticasService, que convierte
+  las estadísticas a CSV y responde con un archivo adjunto.
+end note
+
+@enduml

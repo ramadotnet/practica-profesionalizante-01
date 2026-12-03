@@ -1,0 +1,57 @@
+@startuml CU-03-LoginGoogle-SD
+title CU-03 Iniciar sesión con Google - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as V
+participant "verificarTokenGoogle" as VG
+participant "usuarioController" as C
+participant "usuarioService" as US
+participant "tiendasService" as TS
+database "PostgreSQL" as BD
+participant "Google" as G
+
+V -> VG ++ : verificarTokenGoogle(idToken)
+alt no se envió idToken
+  VG --> V : <<400 "El idToken es obligatorio">>
+else se envió idToken
+  VG -> G ++ : verifyIdToken(idToken)
+  G --> VG -- : <<payload o error>>
+  alt token inválido o vencido
+    VG --> V : <<401 "Token de Google inválido o expirado">>
+  else token válido
+  end
+end
+
+VG -> C ++ : loggearseGoogle(datosGoogle)
+deactivate VG
+create participant "GUsuario:Usuario" as U
+C -> U : <<create>>
+
+C -> US ++ : buscarUsuarioPorEmail(GUsuario)
+US -> BD ++ : buscarUsuarioPorEmail(GUsuario)
+BD --> US -- : <<usuario : Usuario o null>>
+US --> C -- : <<usuario : Usuario o null>>
+
+alt no existe la cuenta
+  C --> V : <<200 necesitaRegistro = true>>
+else la cuenta es de tipo MANUAL
+  C --> V : <<409 "Iniciá sesión con tu contraseña">>
+else la cuenta es de tipo GOOGLE
+  C -> TS ++ : buscarTiendaPorPersona(GUsuario)
+  TS -> BD ++ : buscarTiendaPorPersona(GUsuario)
+  BD --> TS -- : <<tiendaPersona : Tiendas o null>>
+  TS --> C -- : <<tiendaPersona : Tiendas o null>>
+
+  opt tiene una tienda activa
+    note right of C : rol = EMPRENDEDOR, id_tienda
+  end
+
+  note right of C : generarToken(payload)
+  C --> V -- : <<200 necesitaRegistro = false, token>>
+end
+
+@enduml

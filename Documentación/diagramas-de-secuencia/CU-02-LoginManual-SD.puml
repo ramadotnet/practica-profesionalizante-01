@@ -1,0 +1,48 @@
+@startuml CU-02-LoginManual-SD
+title CU-02 Iniciar sesión con email y contraseña - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as V
+participant "usuarioController" as C
+participant "usuarioService" as US
+participant "tiendasService" as TS
+database "PostgreSQL" as BD
+
+V -> C ++ : logggearseManual(email, psw)
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+
+C -> US ++ : autenticarUsuarioService(usuario)
+US -> BD ++ : buscarUsuarioPorEmail(usuario)
+BD --> US -- : <<usuarioEncontrado : Usuario o null>>
+
+alt no existe, no tiene contraseña o no coincide
+  note right of US : comparePsw(psw, hash) con bcrypt
+  US --> C : <<Error "Credenciales inválidas">>
+  C --> V : <<401>>
+else contraseña correcta
+  US --> C -- : <<usuarioEncontrado : Usuario>>
+
+  C -> TS ++ : buscarTiendaPorPersona(usuario)
+  TS -> BD ++ : buscarTiendaPorPersona(usuario)
+  BD --> TS -- : <<tiendaPersona : Tiendas o null>>
+  TS --> C -- : <<tiendaPersona : Tiendas o null>>
+
+  alt tiene una tienda activa
+    note right of C : rol = EMPRENDEDOR, id_tienda
+  else no tiene tienda activa
+    note right of C : rol = USUARIO
+  end
+
+  note right of C
+    generarToken(payload)
+    JWT con vigencia de una hora
+  end note
+  C --> V -- : <<200 token>>
+end
+
+@enduml

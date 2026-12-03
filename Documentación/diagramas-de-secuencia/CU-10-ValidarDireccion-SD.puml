@@ -1,0 +1,32 @@
+@startuml CU-10-ValidarDireccion-SD
+title CU-10 Validar una dirección - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as X
+participant "ubicacionesController" as C
+participant "googleMapsService" as GM
+participant "Google Maps" as G
+
+X -> C ++ : validarDireccionController(direccionPostal)
+create participant "ubicacion:Ubicaciones" as UB
+C -> UB : <<create>>
+C -> GM ++ : validarDireccion(ubicacion)
+GM -> G ++ : geocode(direccion, ciudad, provincia, pais)
+G --> GM -- : <<status, results>>
+note right of GM
+  Extrae calle, número, ciudad, provincia, país y
+  código postal de los componentes de la respuesta
+end note
+GM --> C -- : <<esValida, datosUbicacion o motivo>>
+
+alt falta algún componente o Google Maps no la reconoce
+  C --> X : <<400 "La dirección ingresada no es válida", motivo>>
+else dirección válida
+  C --> X -- : <<200 resultado>>
+end
+
+@enduml

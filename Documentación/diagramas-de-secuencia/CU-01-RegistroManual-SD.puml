@@ -1,0 +1,73 @@
+@startuml CU-01-RegistroManual-SD
+title CU-01 Registrarse con email y contraseña - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as V
+participant "usuarioController" as C
+participant "googleMapsService" as GM
+participant "usuarioService" as US
+participant "ubicacionesService" as UBS
+participant "interesesService" as IS
+participant "kafkaService" as K
+database "PostgreSQL" as BD
+participant "Google Maps" as G
+
+V -> C ++ : registrarseManual(registroManual)
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+create participant "ubicacion:Ubicaciones" as UB
+C -> UB : <<create>>
+create participant "categorias:Categoria[]" as CAT
+C -> CAT : <<create>>
+
+C -> GM ++ : validarDireccion(ubicacion)
+GM -> G ++ : geocode(direccion, ciudad, provincia, pais)
+G --> GM -- : <<resultado>>
+GM --> C -- : <<esValida, datosUbicacion>>
+
+alt la dirección no es válida
+  C --> V : <<400 "La dirección ingresada no es válida">>
+else dirección válida
+  C -> UB : placeid, codigo = datosUbicacion
+  note right of C : hashPsw(usuario.psw)
+  C -> US ++ : registrarseManualService(usuario, ubicacion, categorias)
+
+  US -> BD ++ : buscarUsuarioPorEmail(usuario)
+  BD --> US -- : <<usuarioEncontrado : Usuario o null>>
+
+  alt el email ya existe
+    US --> C : <<Error "El email ya está registrado">>
+    C --> V : <<409>>
+  else email disponible
+    US -> UBS ++ : guardarUbicacionService(ubicacion)
+    UBS -> BD ++ : insertarUbicacion(ubicacion)
+    BD --> UBS -- : <<idUbicacion : number>>
+    UBS --> US -- : <<idUbicacion : number>>
+
+    US -> BD ++ : insertarPersona(usuario)
+    BD --> US -- : <<nuevaPersona : Usuario>>
+
+    US -> IS ++ : guardarInteresesService(usuario, categorias)
+    IS -> BD ++ : buscarIntereses(idPersona)
+    BD --> IS -- : <<categoriasActuales : number[]>>
+    IS -> BD : eliminarIntereses(idPersona)
+    loop para cada categoría
+      IS -> BD : insertarInteres(idPersona, idCat)
+    end
+    loop para cada interés nuevo
+      create participant "evento:SyncInteresEvento" as EV
+      IS -> EV : <<create>>
+      IS -> K : publicarEvento("sync_postgres_feed", evento)
+    end
+    IS --> US -- : <<true>>
+
+    US --> C -- : <<nuevaPersona : Usuario>>
+    C --> V -- : <<201>>
+  end
+end
+
+@enduml

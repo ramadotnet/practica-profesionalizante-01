@@ -1,0 +1,53 @@
+@startuml CU-26-CrearCupon-SD
+title CU-26 Crear un cupón - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "cuponController" as C
+participant "cuponesDescuentosService" as CUS
+participant "productosService" as PS
+database "PostgreSQL" as BD
+
+X -> C ++ : crearCupon(cupon)
+create participant "cuponTienda:cuponesDescuentos" as CT
+C -> CT : <<create>>
+create participant "cuponProductos:cuponesDescuentosProductos" as CP
+C -> CP : <<create>>
+note right of C
+  nuevoCupon = cuponProductos si aplicaTienda es false;
+  si no, cuponTienda. Se le asigna idTienda = req.user.id_tienda
+end note
+C -> CUS ++ : crearCuponService(nuevoCupon)
+CUS -> BD ++ : buscarCuponPorCodigo(nuevoCupon)
+BD --> CUS -- : <<cuponMismoCodigo : cuponesDescuentos o null>>
+
+alt ya existe un cupón con ese código
+  CUS --> C : <<Error "Ya tenés un cupón con ese código">>
+  C --> X : <<409>>
+else código disponible
+  opt el cupón aplica a productos determinados
+    loop para cada idProducto
+      CUS -> PS ++ : buscarProductoPorId(producto)
+      PS --> CUS -- : <<productoActual : Productos o null>>
+    end
+    note right of CUS
+      Si algún producto no existe o es de otra tienda
+      lanza Error y el controller responde 400
+    end note
+  end
+  CUS -> BD ++ : insertarCupon(nuevoCupon)
+  BD --> CUS -- : <<idCuponDesc : number>>
+  opt el cupón aplica a productos determinados
+    loop para cada idProducto
+      CUS -> BD : insertarProductoDelCupon(idCuponDesc, idProducto)
+    end
+  end
+  CUS --> C -- : <<idCuponDesc : number>>
+  C --> X -- : <<201 idCuponDesc>>
+end
+
+@enduml

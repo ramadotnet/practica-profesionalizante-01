@@ -1,0 +1,50 @@
+@startuml CU-36-ConsultarCompras-SD
+title CU-36 Consultar las compras - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "ventasController" as C
+participant "ventasService" as VTS
+database "PostgreSQL" as BD
+
+== Listado de compras ==
+
+X -> C ++ : obtenerMisCompras()
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+C -> VTS ++ : obtenerVentasPersonaService(usuario)
+VTS -> BD ++ : buscarVentasPorPersona(usuario)
+BD --> VTS -- : <<ventas : Ventas[]>>
+VTS --> C -- : <<ventas : Ventas[]>>
+C --> X -- : <<200 ventas>>
+
+== Detalle de una venta ==
+
+X -> C ++ : obtenerVenta(idVenta)
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>(idTienda = req.user.id_tienda)
+C -> VTS ++ : verificarAccesoVentaService(venta, usuario, tienda)
+VTS -> BD ++ : buscarVentaPorId(venta)
+BD --> VTS -- : <<infoVenta : Ventas o null>>
+VTS --> C -- : <<infoVenta : Ventas o null>>
+
+alt no existe, o el usuario no es el comprador ni la tienda vendedora
+  C --> X : <<404 "Venta no encontrada">>
+else con acceso
+  C -> VTS ++ : obtenerDetalleVentaService(venta)
+  VTS -> BD ++ : buscarItemsVenta(idVenta)
+  BD --> VTS -- : <<items : DetalleVenta[]>>
+  VTS --> C -- : <<detalle : Ventas con items>>
+  C --> X -- : <<200 venta>>
+end
+
+note over X, BD
+  GET /ventas/:idVenta/estado realiza la misma verificación de acceso
+  y devuelve solo el estado (obtenerEstadoVenta).
+end note
+
+@enduml

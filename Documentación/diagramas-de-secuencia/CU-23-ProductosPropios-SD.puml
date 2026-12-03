@@ -1,0 +1,24 @@
+@startuml CU-23-ProductosPropios-SD
+title CU-23 Consultar los productos propios - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "productosController" as C
+participant "productosService" as PS
+database "PostgreSQL" as BD
+
+X -> C ++ : obtenerMisProductos()
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>(idTienda = req.user.id_tienda, activo = false)
+note right of C : activo = false indica que no se filtre por productos activos
+C -> PS ++ : obtenerProductosTiendaService(tienda)
+PS -> BD ++ : buscarProductosPorTienda(tienda)
+BD --> PS -- : <<productos : Productos[]>>
+PS --> C -- : <<productos : Productos[]>>
+C --> X -- : <<200 productos>>
+
+@enduml

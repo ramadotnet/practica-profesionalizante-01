@@ -1,0 +1,41 @@
+@startuml CU-39-ValidarLicencia-SD
+title CU-39 Validar una licencia - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Aplicación del producto digital" as X
+participant "licenciaController" as C
+participant "licenciaVentaService" as LS
+database "PostgreSQL" as BD
+
+X -> C ++ : validarLicencia(claveDigital, email, idProducto)
+create participant "licencia:licenciaVenta" as L
+C -> L : <<create>>
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+C -> LS ++ : validarLicenciaService(licencia, usuario)
+LS -> BD ++ : buscarLicencia(claveDigital, idProducto, email)
+BD --> LS -- : <<licencia : licenciaVenta, estadoVenta o null>>
+
+alt no hay una licencia con esos datos
+  LS --> C : <<null>>
+  C --> X : <<404 "Licencia no válida">>
+else la venta no está CERRADA
+  LS --> C : <<Error "La compra todavía no está pagada">>
+  C --> X : <<409>>
+else licencia de una venta cerrada
+  LS -> BD ++ : marcarLicenciaUsada(claveDigital)
+  BD --> LS -- : <<licencia : licenciaVenta o null>>
+  alt licencia = null (ya estaba usada)
+    LS --> C : <<Error "Esta licencia ya fue utilizada">>
+    C --> X : <<409>>
+  else licencia marcada como utilizada
+    LS --> C -- : <<licencia : licenciaVenta>>
+    C --> X -- : <<200 idProducto>>
+  end
+end
+
+@enduml

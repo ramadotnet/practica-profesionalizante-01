@@ -1,0 +1,104 @@
+@startuml CU-32-CrearVenta-SD
+title CU-32 Crear una venta - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as U
+participant "ventasController" as C
+participant "ventasService" as VTS
+participant "tiendasService" as TS
+participant "productosService" as PS
+participant "cuponesDescuentosService" as CS
+participant "clientesService" as CLS
+participant "licenciaVentaService" as LS
+database "PostgreSQL" as BD
+
+U -> C ++ : crearVenta(pedidoVenta)
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>
+create participant "cliente:Cliente" as CL
+C -> CL : <<create>>
+create participant "items:DetalleVenta[]" as IT
+C -> IT : <<create>>
+create participant "cupon:cuponesDescuentos" as CU
+C -> CU : <<create>>
+C -> VTS ++ : crearVentaService(tienda, cliente, items, cupon)
+
+VTS -> TS ++ : buscarTiendaPorId(tienda)
+TS -> BD ++ : buscarTiendaPorId(tienda)
+BD --> TS -- : <<datosTienda : Tiendas o null>>
+TS --> VTS -- : <<datosTienda : Tiendas o null>>
+
+alt la tienda no existe o está inactiva
+  VTS --> C : <<Error>>
+  C --> U : <<404 / 409>>
+else tienda activa
+
+  loop para cada ítem
+    VTS -> PS ++ : buscarProductoPorId(item)
+    PS -> BD ++ : buscarProductoPorId(item)
+    BD --> PS -- : <<infoProducto : Productos o null>>
+    PS --> VTS -- : <<infoProducto : Productos o null>>
+    note right of VTS
+      Verifica: producto activo y de la tienda,
+      cantidad = 1 si es DIGITAL,
+      cantidad <= stock si es FISICO.
+      Si no se cumple lanza Error (400 / 409).
+    end note
+  end
+
+  opt se envió un código de cupón
+    VTS -> CS ++ : buscarCuponPorCodigo(cupon)
+    CS -> BD ++ : buscarCuponPorCodigo(cupon)
+    BD --> CS -- : <<datosCupon : cuponesDescuentos o null>>
+    CS --> VTS -- : <<datosCupon : cuponesDescuentos o null>>
+    VTS -> BD ++ : buscarProductosDelCupon(idCuponDesc)
+    BD --> VTS -- : <<productosCupon : number[]>>
+    note right of VTS
+      calcular descuento
+      Si el cupón no existe, está vencido, no tiene usos
+      o no aplica a ningún producto, lanza Error (400 / 409).
+    end note
+  end
+
+  VTS -> CLS ++ : crearClienteService(cliente, tienda)
+  CLS -> BD ++ : buscarCliente(cliente, tienda)
+  BD --> CLS -- : <<idCliente : number o null>>
+  opt la persona aún no es cliente de la tienda
+    CLS -> BD : insertarCliente(cliente, tienda)
+  end
+  CLS --> VTS -- : <<idCliente : number>>
+
+  VTS -> BD ++ : insertarVenta(tienda, idCliente, idCuponDesc)
+  BD --> VTS -- : <<idVenta : number>>
+
+  loop para cada ítem
+    opt el producto usa licencia
+      note right of VTS : crearKeyHash(cliente)
+      create participant "licencia:licenciaVenta" as LI
+      VTS -> LI : <<create>>
+      VTS -> LS ++ : crearLicenciaVentaService(licencia)
+      LS -> BD ++ : insertarLicencia(licencia)
+      BD --> LS -- : <<idLicVta : number>>
+      LS --> VTS -- : <<idLicVta : number>>
+    end
+    VTS -> BD : insertarDetalleVenta(idVenta, item, idLicVta)
+  end
+
+  VTS -> BD : actualizarPrecioFinal(idVenta, precioFinal)
+
+  opt precioFinal = 0
+    note right of VTS
+      finalizarVentaService(venta)
+      Cierra la venta sin pago (ver CU-35)
+    end note
+  end
+
+  VTS --> C -- : <<idVenta, listaProductos, precioFinal, descuento>>
+  C --> U -- : <<201 idVenta, precioFinal, descuento>>
+end
+
+@enduml

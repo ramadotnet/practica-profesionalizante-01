@@ -1,0 +1,39 @@
+@startuml CU-06-ConsultarPerfil-SD
+title CU-06 Consultar el perfil y los intereses - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "usuarioController" as C
+participant "usuarioService" as US
+participant "interesesService" as IS
+database "PostgreSQL" as BD
+
+== Perfil ==
+
+X -> C ++ : obtenerPerfil()
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+C -> US ++ : buscarUsuarioPorId(usuario)
+US -> BD ++ : buscarUsuarioPorId(usuario)
+BD --> US -- : <<datos : Usuario o null>>
+US --> C -- : <<datos : Usuario o null>>
+alt no se encontró la persona
+  C --> X : <<404 "Usuario no encontrado">>
+else persona encontrada
+  C --> X -- : <<200 perfil>>
+end
+
+== Intereses ==
+
+X -> C ++ : obtenerMisIntereses()
+C -> IS ++ : obtenerInteresesService(usuario)
+IS -> BD ++ : buscarIntereses(usuario)
+BD --> IS -- : <<intereses : Categoria[]>>
+IS --> C -- : <<intereses : Categoria[]>>
+C --> X -- : <<200 intereses>>
+
+@enduml

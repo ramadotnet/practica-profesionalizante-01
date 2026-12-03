@@ -1,0 +1,50 @@
+@startuml CU-08-BajaCuenta-SD
+title CU-08 Dar de baja la cuenta - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "usuarioController" as C
+participant "usuarioService" as US
+participant "tiendasService" as TS
+participant "productosService" as PS
+participant "kafkaService" as K
+database "PostgreSQL" as BD
+
+X -> C ++ : desactivarCuenta()
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+C -> U : activo = false
+C -> US ++ : cambiarActivoUsuarioService(usuario)
+US -> BD ++ : actualizarActivoPersona(idPersona, false)
+BD --> US -- : <<usuario : Usuario>>
+
+US -> TS ++ : buscarTiendaPorPersona(usuario)
+TS -> BD ++ : buscarTiendaPorPersona(usuario)
+BD --> TS -- : <<tiendaPersona : Tiendas o null>>
+TS --> US -- : <<tiendaPersona : Tiendas o null>>
+
+opt la persona tiene una tienda
+  create participant "tienda:Tiendas" as T
+  US -> T : <<create>>(idTienda, activo = false)
+  US -> TS ++ : cambiarActivoTiendaService(tienda)
+  TS -> BD : actualizarActivoTienda(tienda)
+  TS -> PS ++ : sincronizarProductosTiendaFeed(tienda)
+  PS -> BD ++ : buscarProductosPorTienda(tienda)
+  BD --> PS -- : <<productos : Productos[]>>
+  loop para cada producto de la tienda
+    create participant "evento:SyncProductoEvento" as EV
+    PS -> EV : <<create>>(activo = false)
+    PS -> K : publicarEvento("sync_postgres_feed", evento)
+  end
+  PS --> TS -- : <<fin>>
+  TS --> US -- : <<true>>
+end
+
+US --> C -- : <<usuario : Usuario>>
+C --> X -- : <<200>>
+
+@enduml

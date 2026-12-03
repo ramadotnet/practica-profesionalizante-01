@@ -1,0 +1,34 @@
+@startuml CU-16-ConsultarTiendaPropia-SD
+title CU-16 Consultar la tienda propia - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Emprendedor" as X
+participant "TiendasController" as C
+participant "tiendasService" as TS
+participant "emprendedorService" as ES
+database "PostgreSQL" as BD
+
+X -> C ++ : obtenerMiTienda()
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>(idTienda = req.user.id_tienda)
+C -> TS ++ : buscarTiendaPorId(tienda)
+TS -> BD ++ : buscarTiendaPorId(tienda)
+BD --> TS -- : <<tiendaEncontrada : Tiendas o null>>
+TS --> C -- : <<tiendaEncontrada : Tiendas o null>>
+
+alt la tienda no existe
+  C --> X : <<404 "No tenés ninguna tienda">>
+else tienda encontrada
+  C -> ES ++ : obtenerEmprendedorPorTienda(tienda)
+  ES -> BD ++ : obtenerEmprendedorPorTienda(tienda)
+  BD --> ES -- : <<emprendedor : Emprendedor o null>>
+  ES --> C -- : <<emprendedor : Emprendedor o null>>
+  note right of C : mpConectado = emprendedor tiene mpAccessToken
+  C --> X -- : <<200 tienda, mpConectado>>
+end
+
+@enduml

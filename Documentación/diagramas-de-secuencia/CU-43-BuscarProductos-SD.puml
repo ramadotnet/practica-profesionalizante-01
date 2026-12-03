@@ -1,0 +1,26 @@
+@startuml CU-43-BuscarProductos-SD
+title CU-43 Buscar productos - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Visitante" as X
+participant "feedController" as C
+participant "productosService" as PS
+database "PostgreSQL" as BD
+
+X -> C ++ : obtenerFeed(busqueda, idCat, total, offset)
+create participant "usuario:Usuario" as U
+C -> U : <<create>>
+create participant "filtros:Filtros" as F
+C -> F : <<create>>
+note right of C : Hay busqueda o idCat: no se consulta al Servicio de Feed
+C -> PS ++ : buscarProductosService(filtros)
+PS -> BD ++ : buscarProductos(filtros)
+BD --> PS -- : <<productos : Productos[]>>
+PS --> C -- : <<productos : Productos[]>>
+C --> X -- : <<200 productos>>
+
+@enduml

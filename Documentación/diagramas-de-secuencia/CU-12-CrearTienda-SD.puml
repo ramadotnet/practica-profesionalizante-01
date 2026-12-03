@@ -1,0 +1,66 @@
+@startuml CU-12-CrearTienda-SD
+title CU-12 Crear la tienda - Diagrama de Secuencia de Diseño
+
+skinparam monochrome reverse
+skinparam shadowing false
+skinparam roundcorner 10
+hide footbox
+
+participant ":Usuario" as X
+participant "TiendasController" as C
+participant "tiendasService" as TS
+participant "emprendedorService" as ES
+participant "productosService" as PS
+participant "awsS3Service" as S3S
+database "PostgreSQL" as BD
+participant "AWS S3" as S3
+
+X -> C ++ : crearTienda(nombreTienda, cuit, logoTienda)
+create participant "emprendedor:Emprendedor" as E
+C -> E : <<create>>
+create participant "tienda:Tiendas" as T
+C -> T : <<create>>
+
+alt se envió un archivo que no es una imagen
+  C --> X : <<400 "El logo tiene que ser una imagen">>
+else sin archivo o imagen válida
+  C -> TS ++ : crearTiendaService(emprendedor, tienda)
+  TS -> BD ++ : buscarTiendaPorPersona(emprendedor)
+  BD --> TS -- : <<tiendaPersona : Tiendas o null>>
+
+  alt la persona ya tiene una tienda
+    TS --> C : <<Error "Ya tenés una tienda">>
+    C --> X : <<409>>
+  else no tiene tienda
+    opt la persona aún no es emprendedora
+      TS -> ES ++ : crearEmprendedorService(emprendedor)
+      ES -> BD ++ : insertarEmprendedor(emprendedor)
+      BD --> ES -- : <<idEmprendedor : number>>
+      ES --> TS -- : <<idEmprendedor : number>>
+    end
+    TS -> BD ++ : insertarTienda(tienda)
+    BD --> TS -- : <<idTienda : number>>
+    TS --> C -- : <<idTienda : number>>
+
+    opt se envió el logo
+      create participant "logo:ArchivoDigital" as L
+      C -> L : <<create>>(type = "IMAGEN PRODUCTO")
+      C -> PS ++ : subirArchivoDigitalS3(logo)
+      PS -> S3S ++ : subirArchivo(logo)
+      S3S -> S3 ++ : PutObject(key, contenido)
+      S3 --> S3S -- : <<ok>>
+      S3S --> PS -- : <<true>>
+      PS --> C -- : <<true>>
+      C -> S3S ++ : generarURLPublica(logo)
+      S3S --> C -- : <<url : string>>
+      C -> TS ++ : modificarTiendaService(tienda)
+      TS -> BD : actualizarTienda(tienda)
+      TS --> C -- : <<true>>
+    end
+
+    note right of C : generarToken(payload, rol = EMPRENDEDOR, id_tienda)
+    C --> X -- : <<201 token>>
+  end
+end
+
+@enduml
